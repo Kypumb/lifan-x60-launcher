@@ -918,6 +918,10 @@
 
         const overlay2gis = document.getElementById('overlay-2gis');
         document.getElementById('btn-open-2gis').addEventListener('click', () => {
+            if (window.Android && window.Android.open2GIS) {
+                window.Android.open2GIS();
+                return;
+            }
             overlay2gis.classList.remove('hidden');
             overlay2gis.classList.add('flex');
         });
@@ -1020,6 +1024,10 @@
         // Кнопка включения/выключения Bluetooth на экране Блютуз
         let btEnabled = true;
         document.getElementById('bt-master-toggle').addEventListener('click', function () {
+            if (window.Android && window.Android.openBluetooth) {
+                window.Android.openBluetooth();
+                return;
+            }
             btEnabled = !btEnabled;
             this.textContent = btEnabled ? 'Включён' : 'Выключен';
             this.className = btEnabled
@@ -1033,23 +1041,36 @@
                 : 'w-2 h-2 rounded-full bg-slate-500';
         });
 
-        // Закладки и форма в браузере (имитация для прототипа)
+        // Закладки и форма в браузере (в APK открывают реальный системный браузер)
         const browserToast = document.getElementById('browser-toast');
         document.querySelectorAll('.bookmark-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 const url = btn.dataset.url;
                 document.getElementById('browser-input').value = url;
-                browserToast.textContent = `В прототипе выбран адрес: ${url}`;
+                if (window.Android && window.Android.openBrowser) {
+                    window.Android.openBrowser(url);
+                } else {
+                    browserToast.textContent = `В прототипе выбран адрес: ${url}`;
+                }
             });
         });
         document.getElementById('browser-form').addEventListener('submit', (e) => {
             e.preventDefault();
             const val = document.getElementById('browser-input').value.trim();
-            if (val) browserToast.textContent = `Загрузка страницы: ${val}`;
+            if (!val) return;
+            if (window.Android && window.Android.openBrowser) {
+                window.Android.openBrowser(val);
+            } else {
+                browserToast.textContent = `Загрузка страницы: ${val}`;
+            }
         });
         document.getElementById('btn-launch-browser').addEventListener('click', () => {
             const val = document.getElementById('browser-input').value.trim() || 'https://google.com';
-            browserToast.textContent = `В APK откроется системный браузер: ${val}`;
+            if (window.Android && window.Android.openBrowser) {
+                window.Android.openBrowser(val);
+            } else {
+                browserToast.textContent = `В APK откроется системный браузер: ${val}`;
+            }
         });
 
         // Запуск анимации после загрузки окна
