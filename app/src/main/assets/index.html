@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Lifan X60 — Автомобильный лаунчер</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Базовые настройки под автомобильный экран */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #050811;
+            color: #f8fafc;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* Стекломорфизм для карточек поверх живых обоев */
+        .glass {
+            background: rgba(15, 23, 42, 0.58);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        }
+
+        .glass-strong {
+            background: rgba(11, 17, 32, 0.78);
+            backdrop-filter: blur(22px);
+            -webkit-backdrop-filter: blur(22px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+
+        .glass-pill {
+            background: rgba(30, 41, 59, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Плавные переходы при сворачивании плеера */
+        #center-area, #right-panel {
+            transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* Стилизация ползунка громкости / прогресса */
+        .progress-track {
+            background: rgba(255, 255, 255, 0.18);
+            border-radius: 9999px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            background: linear-gradient(90deg, #38bdf8, #818cf8);
+            border-radius: 9999px;
+            transition: width 0.25s linear;
+        }
+
+        /* Анимация маршрута на карте */
+        @keyframes dashMove {
+            to {
+                stroke-dashoffset: -40;
+            }
+        }
+        .route-animated {
+            stroke-dasharray: 12 8;
+            animation: dashMove 1.4s linear infinite;
+        }
+
+        /* Тонкий скроллбар для списка устройств */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+        }
+
+        /* Активный индикатор кнопки в доке */
+        .dock-btn {
+            position: relative;
+            transition: transform 0.15s ease, background-color 0.2s ease;
+        }
+        .dock-btn:active {
+            transform: scale(0.92);
+        }
+        .dock-btn.active::before {
+            content: '';
+            position: absolute;
+            left: -8px;
+            top: 22%;
+            height: 56%;
+            width: 4px;
+            border-radius: 0 4px 4px 0;
+            background: #38bdf8;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);
+        }
+    </style>
+</head>
+<body class="relative h-screen w-screen overflow-hidden flex items-center justify-center">
+
+    <!-- Живые обои (Canvas на весь экран) -->
+    <canvas id="bg-canvas" class="fixed inset-0 w-full h-full z-0"></canvas>
+
+    <!-- Основной контейнер интерфейса (адаптирован под 16:9 магнитолу) -->
+    <div id="launcher-shell" class="relative z-10 w-full h-full p-2.5 sm:p-3 flex gap-2.5 sm:gap-3">
+
+        <!-- 1. ЛЕВЫЙ ВЕРТИКАЛЬНЫЙ ДОК (Android Auto Coolwalk) -->
+        <aside class="glass-strong rounded-3xl w-[74px] sm:w-[84px] shrink-0 flex flex-col items-center justify-between py-3 px-1.5">
+            
+            <!-- Верх дока: время и статус связи/GPS -->
+            <div class="flex flex-col items-center gap-1.5 w-full">
+                <div id="live-clock" class="text-sm sm:text-base font-bold text-white tracking-tight tabular-nums">--:--</div>
+                <div class="flex items-center gap-1.5">
+                    <span id="bt-dot" class="w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_6px_#38bdf8]" title="Bluetooth"></span>
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" title="GPS"></span>
+                </div>
+            </div>
+
+            <!-- Центр дока: 2ГИС, Блютуз, Браузер -->
+            <nav class="flex flex-col items-center gap-3 w-full">
+                <!-- 2ГИС -->
+                <button data-app="2gis" class="dock-btn active w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/15 hover:bg-white/20 border border-white/15 flex flex-col items-center justify-center text-emerald-400" title="2ГИС">
+                    <svg class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/>
+                        <circle cx="12" cy="10" r="2.5" fill="currentColor"/>
+                    </svg>
+                </button>
+
+                <!-- Блютуз -->
+                <button data-app="bluetooth" class="dock-btn w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/5 hover:bg-white/15 border border-white/10 flex flex-col items-center justify-center text-sky-400" title="Bluetooth">
+                    <svg class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"></polyline>
+                    </svg>
+                </button>
+
+                <!-- Браузер -->
+                <button data-app="browser" class="dock-btn w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/5 hover:bg-white/15 border border-white/10 flex flex-col items-center justify-center text-amber-300" title="Браузер">
+                    <svg class="w-6 h-6 sm:w-7 sm:h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="2" y1="12" x2="22" y2="12"></line>
+                        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                    </svg>
+                </button>
+            </nav>
+
+            <!-- Низ дока: переключение обоев (6 режимов) и меню приложений -->
+            <div class="flex flex-col items-center gap-2.5 w-full">
+                <!-- Переключатель живых обоев -->
+                <button id="wallpaper-toggle" class="w-11 h-11 rounded-2xl glass-pill hover:bg-white/15 flex flex-col items-center justify-center text-cyan-300 transition active:scale-90" title="Сменить живые обои (6 режимов)">
+                    <svg id="wp-icon-water" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M2 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>
+                        <path d="M2 17c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>
+                        <path d="M2 7c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>
+                    </svg>
+                    <svg id="wp-icon-neural" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="7" r="2.5"/>
+                        <circle cx="7" cy="18" r="2.5"/><circle cx="17" cy="17" r="2.5"/>
+                        <line x1="8" y1="6.5" x2="15.5" y2="7"/>
+                        <line x1="6.5" y1="8.5" x2="7" y2="15.5"/>
+                        <line x1="17.5" y1="9.5" x2="17" y2="14.5"/>
+                        <line x1="9" y1="16.5" x2="15" y2="8.5"/>
+                    </svg>
+                    <svg id="wp-icon-matrix" class="w-5 h-5 hidden text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M6 4v10M6 18v2M12 2v6M12 12v8M18 6v12"/>
+                    </svg>
+                    <svg id="wp-icon-aurora" class="w-5 h-5 hidden text-teal-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M3 16c4-8 6 2 10-6s5 1 8-4"/>
+                        <path d="M3 20c4-6 6 2 10-4s5 1 8-3" opacity="0.6"/>
+                    </svg>
+                    <svg id="wp-icon-synthwave" class="w-5 h-5 hidden text-fuchsia-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="11" r="5"/>
+                        <path d="M2 16h20M4 20h16M8 16l-3 4M16 16l3 4M12 16v4"/>
+                    </svg>
+                    <svg id="wp-icon-warp" class="w-5 h-5 hidden text-indigo-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="2" fill="currentColor"/>
+                        <path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M19.1 4.9l-2.8 2.8M7.7 16.3l-2.8 2.8"/>
+                    </svg>
+                </button>
+
+                <!-- Сетка 9 точек (Все приложения / Настройки) -->
+                <button id="apps-drawer-btn" class="w-11 h-11 rounded-2xl hover:bg-white/10 flex items-center justify-center text-slate-200 transition active:scale-90" title="Все приложения">
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+                        <circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/>
+                        <circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/>
+                        <circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/>
+                    </svg>
+                </button>
+            </div>
+        </aside>
+
+        <!-- 2. ЦЕНТРАЛЬНАЯ ЗОНА (~65% ширины, расширяется при сворачивании плеера) -->
+        <main id="center-area" class="flex-1 min-w-0 h-full relative rounded-3xl overflow-hidden glass">
+
+            <!-- ЭКРАН: 2ГИС (Навигация по Актау) -->
+            <section id="view-2gis" class="app-view relative w-full h-full flex flex-col justify-between p-4 sm:p-5">
+                
+                <!-- Верхняя строка: город, дата и компас -->
+                <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/35 flex items-center justify-center text-emerald-300">
+                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                                <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+                            </svg>
+                        </div>
+                        <div class="leading-tight">
+                            <div class="text-sm sm:text-base font-bold text-white">Актау</div>
+                            <div id="live-date" class="text-[11px] sm:text-xs text-slate-300">Среда, 30 декабря</div>
+                        </div>
+                    </div>
+
+                    <!-- Компас -->
+                    <div class="glass-pill rounded-2xl px-3 py-1.5 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+                        <span class="text-xs font-bold text-white tracking-wider">СВ</span>
+                        <span class="text-[11px] text-slate-300">42°</span>
+                    </div>
+                </div>
+
+                <!-- Центр: крупный цифровой GPS спидометр -->
+                <div class="flex flex-col items-center justify-center my-auto py-1">
+                    <div class="flex items-baseline gap-2.5">
+                        <span id="speed-value" class="text-7xl sm:text-8xl font-bold text-white tracking-tight leading-none drop-shadow-[0_4px_24px_rgba(56,189,248,0.35)] tabular-nums">0</span>
+                        <span class="text-xl sm:text-2xl font-semibold text-slate-300 uppercase">км/ч</span>
+                    </div>
+                    <div class="text-xs text-sky-300/90 font-medium mt-1 tracking-wide uppercase">GPS · Lifan X60</div>
+
+                    <!-- Ползунок «Тест скорости» -->
+                    <div class="mt-4 w-full max-w-[260px] glass-pill rounded-2xl px-3.5 py-2 flex items-center gap-3">
+                        <span class="text-[11px] font-semibold text-slate-300 whitespace-nowrap">Тест скорости</span>
+                        <input id="speed-slider" type="range" min="0" max="140" value="0" class="w-full accent-sky-400 cursor-pointer h-1.5">
+                    </div>
+                </div>
+
+                <!-- Низ: большая кнопка запуска 2ГИС на весь экран -->
+                <button id="btn-open-2gis" class="w-full py-3.5 sm:py-4 px-5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold text-base sm:text-lg shadow-[0_10px_28px_rgba(16,185,129,0.35)] flex items-center justify-center gap-3 transition active:scale-[0.98]">
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/>
+                        <circle cx="12" cy="10" r="2.5" fill="currentColor"/>
+                    </svg>
+                    <span>Открыть 2ГИС</span>
+                </button>
+            </section>
+
+            <!-- ЭКРАН: БЛЮТУЗ (Подключение и устройства) -->
+            <section id="view-bluetooth" class="app-view hidden w-full h-full p-4 sm:p-6 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-5">
+                        <div class="flex items-center gap-3">
+                            <div class="w-11 h-11 rounded-2xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-300">
+                                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                                    <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"></polyline>
+                                </svg>
+                            </div>
+                            <div>
+                                <h2 class="text-xl font-bold text-white leading-tight">Bluetooth</h2>
+                                <p id="bt-status-text" class="text-xs sm:text-sm text-sky-300">Подключено · A2DP Аудио</p>
+                            </div>
+                        </div>
+
+                        <!-- Переключатель Bluetooth -->
+                        <button id="bt-master-toggle" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-semibold transition active:scale-95 shadow-lg">
+                            Включён
+                        </button>
+                    </div>
+
+                    <!-- Список сопряжённых устройств -->
+                    <div class="flex flex-col gap-2.5 overflow-y-auto max-h-[240px] pr-1">
+                        <button class="bt-device w-full text-left p-3.5 rounded-2xl bg-sky-500/15 border border-sky-400/40 flex items-center justify-between transition hover:bg-sky-500/25">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-sky-500/25 flex items-center justify-center text-sky-200">
+                                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <div class="font-semibold text-white text-sm sm:text-base">Redmi Note 15 Pro</div>
+                                    <div class="text-xs text-sky-300">Подключено для музыки и звонков</div>
+                                </div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-semibold">Активен</span>
+                        </button>
+
+                        <button class="bt-device w-full text-left p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between transition hover:bg-white/10">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-slate-300">
+                                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <div class="font-semibold text-slate-200 text-sm sm:text-base">Телефон пассажира</div>
+                                    <div class="text-xs text-slate-400">Сопряжено · Не в сети</div>
+                                </div>
+                            </div>
+                            <span class="text-xs text-slate-400 font-medium">Подключить</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="glass-pill rounded-2xl p-3 flex items-center justify-between text-xs text-slate-300">
+                    <span>Имя магнитолы: <strong class="text-white">LIFAN X60-BT</strong></span>
+                    <span>PIN: <strong class="text-white">0000</strong></span>
+                </div>
+            </section>
+
+            <!-- ЭКРАН: БРАУЗЕР -->
+            <section id="view-browser" class="app-view hidden w-full h-full p-4 sm:p-5 flex flex-col justify-between">
+                <div>
+                    <!-- Адресная строка -->
+                    <form id="browser-form" class="flex items-center gap-2 mb-5">
+                        <div class="flex-1 flex items-center gap-2.5 bg-slate-900/75 border border-white/15 rounded-2xl px-3.5 py-2.5">
+                            <svg class="w-4 h-4 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                            </svg>
+                            <input id="browser-input" type="text" placeholder="Поиск или адрес сайта..." class="w-full bg-transparent text-white text-sm outline-none placeholder-slate-400">
+                        </div>
+                        <button type="submit" class="px-4 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition active:scale-95">
+                            Открыть
+                        </button>
+                    </form>
+
+                    <!-- Быстрые закладки для авто -->
+                    <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Быстрый доступ</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        <button class="bookmark-btn glass-pill rounded-2xl p-3.5 hover:bg-white/15 transition active:scale-95 text-left flex items-center gap-3" data-url="https://youtube.com">
+                            <span class="w-9 h-9 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center font-bold">YT</span>
+                            <span class="text-sm font-semibold text-white">YouTube</span>
+                        </button>
+                        <button class="bookmark-btn glass-pill rounded-2xl p-3.5 hover:bg-white/15 transition active:scale-95 text-left flex items-center gap-3" data-url="https://2gis.kz/aktau">
+                            <span class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">2Г</span>
+                            <span class="text-sm font-semibold text-white">2ГИС Веб</span>
+                        </button>
+                        <button class="bookmark-btn glass-pill rounded-2xl p-3.5 hover:bg-white/15 transition active:scale-95 text-left flex items-center gap-3" data-url="https://yandex.kz/pogoda/aktau">
+                            <span class="w-9 h-9 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center font-bold">☀</span>
+                            <span class="text-sm font-semibold text-white">Погода</span>
+                        </button>
+                        <button class="bookmark-btn glass-pill rounded-2xl p-3.5 hover:bg-white/15 transition active:scale-95 text-left flex items-center gap-3" data-url="https://kolesa.kz">
+                            <span class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-300 flex items-center justify-center font-bold">К</span>
+                            <span class="text-sm font-semibold text-white">Kolesa.kz</span>
+                        </button>
+                        <button class="bookmark-btn glass-pill rounded-2xl p-3.5 hover:bg-white/15 transition active:scale-95 text-left flex items-center gap-3" data-url="https://google.com">
+                            <span class="w-9 h-9 rounded-xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center font-bold">G</span>
+                            <span class="text-sm font-semibold text-white">Google</span>
+                        </button>
+                        <button class="bookmark-btn glass-pill rounded-2xl p-3.5 hover:bg-white/15 transition active:scale-95 text-left flex items-center gap-3" data-url="https://radio.garden">
+                            <span class="w-9 h-9 rounded-xl bg-pink-500/20 text-pink-300 flex items-center justify-center font-bold">FM</span>
+                            <span class="text-sm font-semibold text-white">Онлайн радио</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-3">
+                    <div id="browser-toast" class="flex-1 text-xs text-slate-300 bg-white/5 rounded-xl px-3 py-2.5 border border-white/10 truncate">
+                        Готов к открытию сайтов в лёгком окне.
+                    </div>
+                    <button id="btn-launch-browser" class="px-4 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 text-xs font-bold whitespace-nowrap transition active:scale-95">
+                        Открыть браузер
+                    </button>
+                </div>
+            </section>
+        </main>
+
+        <!-- БЕЛАЯ ПОЛОСКА-РУЧКА (сворачивает/разворачивает плеер) -->
+        <button id="panel-handle" class="h-full w-3 flex items-center justify-center group shrink-0 -mx-1.5 z-20 cursor-pointer" title="Свернуть / развернуть плеер">
+            <span class="w-1.5 h-16 rounded-full bg-white/50 group-hover:bg-white group-hover:h-24 transition-all duration-200 shadow-[0_0_8px_rgba(255,255,255,0.4)]"></span>
+        </button>
+
+        <!-- 3. ПРАВАЯ ПАНЕЛЬ (~35% ширины): Стеклянный Bluetooth-плеер -->
+        <aside id="right-panel" class="w-[33%] min-w-[240px] max-w-[380px] h-full rounded-3xl overflow-hidden glass relative flex flex-col justify-between p-4 sm:p-5">
+            <!-- Фоновый градиент обложки -->
+            <div id="album-bg" class="absolute inset-0 opacity-35 bg-gradient-to-br from-cyan-500 via-blue-700 to-slate-950 pointer-events-none transition-all duration-700"></div>
+
+            <!-- Верх плеера: источник -->
+            <div class="relative z-10 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-full bg-sky-500/25 border border-sky-400/40 flex items-center justify-center text-sky-300">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"></polyline>
+                        </svg>
+                    </span>
+                    <span class="text-xs font-semibold text-sky-200 uppercase tracking-wider">Bluetooth Audio</span>
+                </div>
+                <span id="wp-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-slate-200 border border-white/10">
+                    Вода
+                </span>
+            </div>
+
+            <!-- Обложка и информация о треке -->
+            <div class="relative z-10 flex flex-col items-center text-center my-auto py-3">
+                <div id="album-art" class="w-28 h-28 sm:w-36 sm:h-36 rounded-3xl shadow-2xl border border-white/20 flex items-center justify-center mb-4 bg-gradient-to-tr from-sky-500/70 to-indigo-600/80 transition-all duration-500">
+                    <svg class="w-12 h-12 text-white/90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M9 18V5l12-2v13"/>
+                        <circle cx="6" cy="18" r="3"/>
+                        <circle cx="18" cy="16" r="3"/>
+                    </svg>
+                </div>
+
+                <h3 id="track-title" class="text-lg sm:text-xl font-bold text-white leading-snug line-clamp-1 w-full">Когда ты рядом со мной</h3>
+                <p id="track-artist" class="text-sm text-slate-300 mt-0.5 line-clamp-1 w-full">Lx24</p>
+            </div>
+
+            <!-- Прогресс и крупные кнопки управления -->
+            <div class="relative z-10 flex flex-col gap-3">
+                <div>
+                    <div class="progress-track h-1.5 w-full mb-1.5">
+                        <div id="progress-bar" class="progress-fill h-full" style="width: 34%"></div>
+                    </div>
+                    <div class="flex justify-between text-[11px] font-medium text-slate-300 tabular-nums">
+                        <span id="time-current">1:12</span>
+                        <span id="time-total">3:32</span>
+                    </div>
+                </div>
+
+                <!-- Кнопки: Назад / Play-Pause / Вперёд -->
+                <div class="flex items-center justify-between gap-2.5 pt-1">
+                    <button id="btn-prev" class="flex-1 h-12 sm:h-14 rounded-2xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition active:scale-90" title="Предыдущий трек">
+                        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
+                        </svg>
+                    </button>
+
+                    <button id="btn-play" class="flex-[1.5] h-12 sm:h-14 rounded-2xl bg-sky-300 hover:bg-sky-200 text-slate-950 flex items-center justify-center shadow-[0_6px_20px_rgba(125,211,252,0.4)] transition active:scale-90" title="Пауза / Воспроизведение">
+                        <svg id="icon-play" class="w-7 h-7 hidden" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M8 5v14l11-7z"/>
+                        </svg>
+                        <svg id="icon-pause" class="w-7 h-7" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                        </svg>
+                    </button>
+
+                    <button id="btn-next" class="flex-1 h-12 sm:h-14 rounded-2xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition active:scale-90" title="Следующий трек">
+                        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Всплывающий тост-индикатор названия текущих живых обоев -->
+    <div id="wallpaper-toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 -translate-y-2 transition-all duration-300">
+        <div class="glass-strong rounded-full px-5 py-2 border border-white/20 shadow-2xl flex items-center gap-2.5">
+            <span id="toast-dot" class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_currentColor]"></span>
+            <span class="text-xs sm:text-sm font-semibold text-white tracking-wide">Обои: <span id="toast-wp-name" class="text-cyan-300">Вода</span></span>
+        </div>
+    </div>
+
+    <!-- Всплывающее меню приложений (9 точек) -->
+    <div id="apps-drawer" class="fixed inset-0 z-30 bg-slate-950/75 backdrop-blur-xl hidden items-center justify-center p-6">
+        <div class="glass-strong rounded-3xl p-6 max-w-md w-full border border-white/15 shadow-2xl">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-lg font-bold text-white">Приложения · Lifan X60</h2>
+                <button id="close-drawer" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-white">✕</button>
+            </div>
+            <div class="grid grid-cols-3 gap-3.5">
+                <button data-app="2gis" class="drawer-app flex flex-col items-center gap-2 p-3 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 transition active:scale-95">
+                    <span class="text-emerald-300 font-bold text-xl">2Г</span>
+                    <span class="text-xs font-semibold text-white">2ГИС</span>
+                </button>
+                <button data-app="bluetooth" class="drawer-app flex flex-col items-center gap-2 p-3 rounded-2xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 transition active:scale-95">
+                    <span class="text-sky-300 font-bold text-xl">BT</span>
+                    <span class="text-xs font-semibold text-white">Блютуз</span>
+                </button>
+                <button data-app="browser" class="drawer-app flex flex-col items-center gap-2 p-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 transition active:scale-95">
+                    <span class="text-amber-300 font-bold text-xl">🌐</span>
+                    <span class="text-xs font-semibold text-white">Браузер</span>
+                </button>
+                <button class="drawer-extra flex flex-col items-center gap-2 p-3 rounded-2xl bg-pink-500/15 hover:bg-pink-500/25 border border-pink-400/30 transition active:scale-95">
+                    <span class="text-pink-300 font-bold text-xl">FM</span>
+                    <span class="text-xs font-semibold text-white">Радио</span>
+                </button>
+                <button class="drawer-extra flex flex-col items-center gap-2 p-3 rounded-2xl bg-slate-500/20 hover:bg-slate-500/30 border border-white/15 transition active:scale-95">
+                    <span class="text-slate-200 font-bold text-xl">⚙</span>
+                    <span class="text-xs font-semibold text-white">Настройки</span>
+                </button>
+                <button class="drawer-extra flex flex-col items-center gap-2 p-3 rounded-2xl bg-red-500/15 hover:bg-red-500/25 border border-red-400/30 transition active:scale-95">
+                    <span class="text-red-400 font-bold text-xl">▶</span>
+                    <span class="text-xs font-semibold text-white">YouTube</span>
+                </button>
+            </div>
+            <div class="mt-5 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-slate-300">
+                <span>Живые обои: <strong id="drawer-wp-name" class="text-cyan-300">Вода</strong></span>
+                <button id="drawer-wp-switch" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold transition">Переключить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Полноэкранная симуляция запуска 2ГИС -->
+    <div id="overlay-2gis" class="fixed inset-0 z-40 bg-slate-950/92 backdrop-blur-xl hidden flex-col items-center justify-center p-6 text-center">
+        <div class="w-20 h-20 rounded-3xl bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center text-emerald-300 mb-5 shadow-[0_0_40px_rgba(16,185,129,0.4)] animate-pulse">
+            <svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/>
+                <circle cx="12" cy="10" r="2.5" fill="currentColor"/>
+            </svg>
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-bold text-white mb-2">Запуск 2ГИС на весь экран...</h2>
+        <p class="text-sm sm:text-base text-slate-300 max-w-md mb-8">
+            На магнитоле Android 4 в этот момент откроется приложение 2ГИС поверх лаунчера.
+        </p>
+        <button id="btn-back-launcher" class="px-6 py-3.5 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-base transition active:scale-95 flex items-center gap-2.5">
+            <span>←</span>
+            <span>Назад в лаунчер</span>
+        </button>
+    </div>
+
+    <script>
+        /* =========================================================
+           1. ЖИВЫЕ ОБОИ НА CANVAS (6 РЕЖИМОВ)
+           Вода / Нейроны / Матрица / Аврора / Синтвейв / Варп
+        ========================================================= */
+        const canvas = document.getElementById('bg-canvas');
+        const ctx = canvas.getContext('2d');
+        const wallpapers = [
+            { id: 'water', name: 'Вода', color: '#38bdf8' },
+            { id: 'neural', name: 'Нейроны', color: '#818cf8' },
+            { id: 'matrix', name: 'Матрица', color: '#34d399' },
+            { id: 'aurora', name: 'Аврора', color: '#2dd4bf' },
+            { id: 'synthwave', name: 'Синтвейв', color: '#e879f9' },
+            { id: 'warp', name: 'Варп', color: '#a5b4fc' }
+        ];
+        let wpIndex = 0;
+        let wallpaperMode = wallpapers[wpIndex].id;
+        let width = 0, height = 0;
+        let currentSpeed = 52; // используется и в спидометре, и в режиме «Варп»
+
+        // Данные для «Матрицы»
+        const matrixFontSize = 16;
+        let matrixColumns = 0;
+        let matrixDrops = [];
+        const matrixChars = '0123456789ABCDEFАКТAULIFANX60';
+
+        // Данные для «Варпа» (полёт сквозь звёзды)
+        const starCount = 190;
+        const stars = Array.from({ length: starCount }, () => ({
+            x: (Math.random() - 0.5) * 1800,
+            y: (Math.random() - 0.5) * 1000,
+            z: Math.random() * 1000 + 50
+        }));
+
+        function resizeCanvas() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            matrixColumns = Math.ceil(width / matrixFontSize);
+            matrixDrops = Array.from({ length: matrixColumns }, () => Math.random() * -40);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Узлы для нейросети
+        const nodeCount = 52;
+        const nodes = Array.from({ length: nodeCount }, () => ({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            vx: (Math.random() - 0.5) * 0.55,
+            vy: (Math.random() - 0.5) * 0.55,
+            r: Math.random() * 2.2 + 1.2
+        }));
+
+        let t = 0;
+        let synthOffset = 0;
+        function renderBackground() {
+            t += 0.012;
+
+            if (wallpaperMode === 'water') {
+                // 1. «Вода» — плавные сине-бирюзовые волны и мягкие блики
+                const grad = ctx.createLinearGradient(0, 0, width, height);
+                grad.addColorStop(0, '#041226');
+                grad.addColorStop(0.5, '#072448');
+                grad.addColorStop(1, '#041022');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, width, height);
+
+                for (let i = 0; i < 6; i++) {
+                    ctx.beginPath();
+                    const baseY = (height / 6) * i + height * 0.08;
+                    ctx.moveTo(0, height);
+                    for (let x = 0; x <= width; x += 28) {
+                        const y = baseY + Math.sin(x * 0.004 + t + i * 1.1) * 24 + Math.cos(x * 0.002 - t * 0.8 + i) * 14;
+                        ctx.lineTo(x, y);
+                    }
+                    ctx.lineTo(width, height);
+                    ctx.closePath();
+                    ctx.fillStyle = `rgba(14, 165, 233, ${0.045 + i * 0.008})`;
+                    ctx.fill();
+                }
+
+                const glow = ctx.createRadialGradient(
+                    width * 0.35 + Math.sin(t * 0.5) * 80,
+                    height * 0.3 + Math.cos(t * 0.4) * 50,
+                    20,
+                    width * 0.4,
+                    height * 0.4,
+                    width * 0.55
+                );
+                glow.addColorStop(0, 'rgba(56, 189, 248, 0.14)');
+                glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = glow;
+                ctx.fillRect(0, 0, width, height);
+
+            } else if (wallpaperMode === 'neural') {
+                // 2. «Нейроны» — движущиеся узлы и светящиеся связи
+                ctx.fillStyle = '#070913';
+                ctx.fillRect(0, 0, width, height);
+
+                for (let i = 0; i < nodes.length; i++) {
+                    const a = nodes[i];
+                    a.x += a.vx;
+                    a.y += a.vy;
+                    if (a.x < 0 || a.x > width) a.vx *= -1;
+                    if (a.y < 0 || a.y > height) a.vy *= -1;
+
+                    for (let j = i + 1; j < nodes.length; j++) {
+                        const b = nodes[j];
+                        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+                        if (dist < 145) {
+                            const alpha = (1 - dist / 145) * 0.38;
+                            ctx.strokeStyle = `rgba(99, 102, 241, ${alpha})`;
+                            ctx.lineWidth = 1.1;
+                            ctx.beginPath();
+                            ctx.moveTo(a.x, a.y);
+                            ctx.lineTo(b.x, b.y);
+                            ctx.stroke();
+                        }
+                    }
+
+                    ctx.fillStyle = 'rgba(125, 211, 252, 0.85)';
+                    ctx.beginPath();
+                    ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+            } else if (wallpaperMode === 'matrix') {
+                // 3. «Матрица» — падающий зелёно-бирюзовый поток цифровых символов
+                ctx.fillStyle = 'rgba(4, 12, 10, 0.11)';
+                ctx.fillRect(0, 0, width, height);
+                ctx.font = `600 ${matrixFontSize}px monospace`;
+
+                for (let i = 0; i < matrixDrops.length; i++) {
+                    const char = matrixChars[Math.floor(Math.random() * matrixChars.length)];
+                    const x = i * matrixFontSize;
+                    const y = matrixDrops[i] * matrixFontSize;
+
+                    ctx.fillStyle = Math.random() > 0.82 ? '#6ee7b7' : '#10b981';
+                    ctx.fillText(char, x, y);
+
+                    if (y > height && Math.random() > 0.975) {
+                        matrixDrops[i] = 0;
+                    }
+                    matrixDrops[i] += 0.65;
+                }
+
+            } else if (wallpaperMode === 'aurora') {
+                // 4. «Аврора» — мягкие переливающиеся ленты северного сияния
+                const bg = ctx.createLinearGradient(0, 0, 0, height);
+                bg.addColorStop(0, '#040814');
+                bg.addColorStop(1, '#091124');
+                ctx.fillStyle = bg;
+                ctx.fillRect(0, 0, width, height);
+
+                const bands = [
+                    { color: 'rgba(16, 185, 129, 0.22)', y: height * 0.28, amp: 55, freq: 0.0028, speed: 0.9 },
+                    { color: 'rgba(56, 189, 248, 0.20)', y: height * 0.42, amp: 70, freq: 0.0022, speed: -0.7 },
+                    { color: 'rgba(139, 92, 246, 0.20)', y: height * 0.54, amp: 60, freq: 0.0031, speed: 0.55 }
+                ];
+                bands.forEach((b, idx) => {
+                    ctx.beginPath();
+                    ctx.moveTo(0, height);
+                    for (let x = 0; x <= width; x += 24) {
+                        const wave = Math.sin(x * b.freq + t * b.speed + idx * 1.6) * b.amp
+                            + Math.cos(x * b.freq * 1.8 - t * 0.6) * (b.amp * 0.4);
+                        ctx.lineTo(x, b.y + wave);
+                    }
+                    ctx.lineTo(width, height);
+                    ctx.closePath();
+                    const g = ctx.createLinearGradient(0, b.y - b.amp, 0, b.y + b.amp * 2.2);
+                    g.addColorStop(0, 'rgba(0,0,0,0)');
+                    g.addColorStop(0.45, b.color);
+                    g.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = g;
+                    ctx.fill();
+                });
+
+            } else if (wallpaperMode === 'synthwave') {
+                // 5. «Синтвейв» — неоновая сетка-дорога на тёмном горизонте
+                const horizonY = height * 0.44;
+                const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+                sky.addColorStop(0, '#090314');
+                sky.addColorStop(0.65, '#250b42');
+                sky.addColorStop(1, '#701a75');
+                ctx.fillStyle = sky;
+                ctx.fillRect(0, 0, width, horizonY);
+
+                // Неоновое солнце
+                const sunR = Math.min(width, height) * 0.14;
+                const sunGrad = ctx.createLinearGradient(0, horizonY - sunR, 0, horizonY);
+                sunGrad.addColorStop(0, '#fde047');
+                sunGrad.addColorStop(0.55, '#fb7185');
+                sunGrad.addColorStop(1, '#c026d3');
+                ctx.fillStyle = sunGrad;
+                ctx.beginPath();
+                ctx.arc(width / 2, horizonY - sunR * 0.25, sunR, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Земля / дорога
+                ctx.fillStyle = '#070312';
+                ctx.fillRect(0, horizonY, width, height - horizonY);
+
+                // Перспективная сетка
+                synthOffset = (synthOffset + 0.025) % 1;
+                ctx.strokeStyle = 'rgba(232, 121, 249, 0.45)';
+                ctx.lineWidth = 1.25;
+
+                for (let i = -10; i <= 10; i++) {
+                    ctx.beginPath();
+                    ctx.moveTo(width / 2 + i * 28, horizonY);
+                    ctx.lineTo(width / 2 + i * 160, height);
+                    ctx.stroke();
+                }
+                for (let i = 0; i < 12; i++) {
+                    const p = ((i + synthOffset) / 12);
+                    const y = horizonY + Math.pow(p, 2.2) * (height - horizonY);
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(width, y);
+                    ctx.stroke();
+                }
+
+                // Свечение линии горизонта
+                const glowLine = ctx.createLinearGradient(0, horizonY - 12, 0, horizonY + 18);
+                glowLine.addColorStop(0, 'rgba(232, 121, 249, 0)');
+                glowLine.addColorStop(0.5, 'rgba(244, 114, 182, 0.65)');
+                glowLine.addColorStop(1, 'rgba(232, 121, 249, 0)');
+                ctx.fillStyle = glowLine;
+                ctx.fillRect(0, horizonY - 12, width, 30);
+
+            } else if (wallpaperMode === 'warp') {
+                // 6. «Варп» — полёт сквозь звёзды (скорость зависит от «Тест скорости»)
+                ctx.fillStyle = 'rgba(4, 6, 18, 0.35)';
+                ctx.fillRect(0, 0, width, height);
+
+                const cx = width / 2;
+                const cy = height / 2;
+                const warpSpeed = 2 + (currentSpeed / 180) * 30;
+
+                for (let i = 0; i < stars.length; i++) {
+                    const s = stars[i];
+                    const prevZ = s.z;
+                    s.z -= warpSpeed;
+                    if (s.z <= 2) {
+                        s.x = (Math.random() - 0.5) * 1800;
+                        s.y = (Math.random() - 0.5) * 1000;
+                        s.z = 1000;
+                        continue;
+                    }
+
+                    const sx = cx + (s.x / s.z) * 320;
+                    const sy = cy + (s.y / s.z) * 320;
+                    const px = cx + (s.x / prevZ) * 320;
+                    const py = cy + (s.y / prevZ) * 320;
+                    const alpha = Math.min(1, (1000 - s.z) / 600);
+
+                    ctx.strokeStyle = `rgba(199, 210, 254, ${alpha})`;
+                    ctx.lineWidth = Math.max(0.8, (1 - s.z / 1000) * 2.6);
+                    ctx.beginPath();
+                    ctx.moveTo(px, py);
+                    ctx.lineTo(sx, sy);
+                    ctx.stroke();
+                }
+            }
+
+            requestAnimationFrame(renderBackground);
+        }
+
+        let toastTimer = null;
+        function showWallpaperToast(wp) {
+            const toast = document.getElementById('wallpaper-toast');
+            const nameEl = document.getElementById('toast-wp-name');
+            const dotEl = document.getElementById('toast-dot');
+            nameEl.textContent = wp.name;
+            nameEl.style.color = wp.color;
+            dotEl.style.backgroundColor = wp.color;
+            dotEl.style.boxShadow = `0 0 10px ${wp.color}`;
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', '-translate-y-2');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 2200);
+        }
+
+        function toggleWallpaper() {
+            wpIndex = (wpIndex + 1) % wallpapers.length;
+            const wp = wallpapers[wpIndex];
+            wallpaperMode = wp.id;
+
+            // Очистка кадра при переходе на режимы со шлейфом
+            ctx.fillStyle = '#050811';
+            ctx.fillRect(0, 0, width, height);
+
+            // Обновление иконок на кнопке в доке
+            wallpapers.forEach(item => {
+                const icon = document.getElementById(`wp-icon-${item.id}`);
+                if (icon) icon.classList.toggle('hidden', item.id !== wp.id);
+            });
+
+            document.getElementById('wp-badge').textContent = wp.name;
+            document.getElementById('drawer-wp-name').textContent = wp.name;
+            showWallpaperToast(wp);
+        }
+
+        document.getElementById('wallpaper-toggle').addEventListener('click', toggleWallpaper);
+        document.getElementById('drawer-wp-switch').addEventListener('click', toggleWallpaper);
+
+        /* =========================================================
+           2. ЧАСЫ И ДАТА В ДОКЕ И ДАШБОРДЕ
+        ========================================================= */
+        function updateClock() {
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            const clockEl = document.getElementById('live-clock');
+            if (clockEl) clockEl.textContent = `${hh}:${mm}`;
+
+            const dateEl = document.getElementById('live-date');
+            if (dateEl) {
+                const days = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
+                const months = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+                dateEl.textContent = `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]}`;
+            }
+        }
+        updateClock();
+        setInterval(updateClock, 15000);
+
+        /* =========================================================
+           3. ПЕРЕКЛЮЧЕНИЕ ПРИЛОЖЕНИЙ (2ГИС / Блютуз / Браузер)
+        ========================================================= */
+        const dockBtns = document.querySelectorAll('.dock-btn');
+        const views = {
+            '2gis': document.getElementById('view-2gis'),
+            'bluetooth': document.getElementById('view-bluetooth'),
+            'browser': document.getElementById('view-browser')
+        };
+
+        function switchApp(appName) {
+            Object.entries(views).forEach(([key, el]) => {
+                el.classList.toggle('hidden', key !== appName);
+            });
+            dockBtns.forEach(btn => {
+                const isActive = btn.dataset.app === appName;
+                btn.classList.toggle('active', isActive);
+                btn.classList.toggle('bg-white/15', isActive);
+                if (!isActive && btn.dataset.app !== '2gis') {
+                    btn.classList.remove('bg-white/15');
+                }
+            });
+        }
+
+        dockBtns.forEach(btn => {
+            btn.addEventListener('click', () => switchApp(btn.dataset.app));
+        });
+
+        /* =========================================================
+           4. МЕНЮ ВСЕХ ПРИЛОЖЕНИЙ (9 ТОЧЕК)
+        ========================================================= */
+        const drawer = document.getElementById('apps-drawer');
+        document.getElementById('apps-drawer-btn').addEventListener('click', () => {
+            drawer.classList.remove('hidden');
+            drawer.classList.add('flex');
+        });
+        document.getElementById('close-drawer').addEventListener('click', () => {
+            drawer.classList.add('hidden');
+            drawer.classList.remove('flex');
+        });
+        drawer.addEventListener('click', (e) => {
+            if (e.target === drawer) {
+                drawer.classList.add('hidden');
+                drawer.classList.remove('flex');
+            }
+        });
+        document.querySelectorAll('.drawer-app').forEach(btn => {
+            btn.addEventListener('click', () => {
+                switchApp(btn.dataset.app);
+                drawer.classList.add('hidden');
+                drawer.classList.remove('flex');
+            });
+        });
+        document.querySelectorAll('.drawer-extra').forEach(btn => {
+            btn.addEventListener('click', () => {
+                drawer.classList.add('hidden');
+                drawer.classList.remove('flex');
+            });
+        });
+
+        /* =========================================================
+           4.1. ПОЛЗУНОК «ТЕСТ СКОРОСТИ» И ПОЛНОЭКРАННЫЙ 2ГИС
+        ========================================================= */
+        const speedSlider = document.getElementById('speed-slider');
+        const speedValue = document.getElementById('speed-value');
+        if (speedSlider && speedValue) {
+            speedSlider.addEventListener('input', () => {
+                const val = Number(speedSlider.value);
+                speedValue.textContent = val;
+                currentSpeed = val;
+            });
+        }
+
+        const overlay2gis = document.getElementById('overlay-2gis');
+        document.getElementById('btn-open-2gis').addEventListener('click', () => {
+            overlay2gis.classList.remove('hidden');
+            overlay2gis.classList.add('flex');
+        });
+        document.getElementById('btn-back-launcher').addEventListener('click', () => {
+            overlay2gis.classList.add('hidden');
+            overlay2gis.classList.remove('flex');
+        });
+
+        /* =========================================================
+           5. СВОРАЧИВАНИЕ / РАЗВОРАЧИВАНИЕ ПЛЕЕРА (#panel-handle)
+        ========================================================= */
+        const panelHandle = document.getElementById('panel-handle');
+        const rightPanel = document.getElementById('right-panel');
+        let isPlayerCollapsed = false;
+
+        if (panelHandle && rightPanel) {
+            panelHandle.addEventListener('click', () => {
+                isPlayerCollapsed = !isPlayerCollapsed;
+                if (isPlayerCollapsed) {
+                    rightPanel.style.width = '0px';
+                    rightPanel.style.minWidth = '0px';
+                    rightPanel.style.paddingLeft = '0px';
+                    rightPanel.style.paddingRight = '0px';
+                    rightPanel.style.opacity = '0';
+                    rightPanel.style.borderWidth = '0px';
+                    rightPanel.style.pointerEvents = 'none';
+                } else {
+                    rightPanel.style.width = '';
+                    rightPanel.style.minWidth = '';
+                    rightPanel.style.paddingLeft = '';
+                    rightPanel.style.paddingRight = '';
+                    rightPanel.style.opacity = '';
+                    rightPanel.style.borderWidth = '';
+                    rightPanel.style.pointerEvents = '';
+                }
+            });
+        }
+
+        /* =========================================================
+           6. ИНТЕРАКТИВНЫЙ BLUETOOTH-ПЛЕЕР
+        ========================================================= */
+        const playlist = [
+            { title: 'Когда ты рядом со мной', artist: 'Lx24', duration: 212, grad: 'from-cyan-500 via-blue-700 to-slate-950' },
+            { title: 'Уголёк', artist: 'Lx24', duration: 198, grad: 'from-indigo-500 via-purple-800 to-slate-950' },
+            { title: 'Ночной Актау', artist: 'Instrumental Drive', duration: 245, grad: 'from-emerald-500 via-teal-800 to-slate-950' }
+        ];
+
+        let currentTrack = 0;
+        let isPlaying = true;
+        let currentSec = 72;
+
+        function fmtTime(sec) {
+            const m = Math.floor(sec / 60);
+            const s = Math.floor(sec % 60);
+            return `${m}:${String(s).padStart(2, '0')}`;
+        }
+
+        function renderTrack() {
+            const tr = playlist[currentTrack];
+            document.getElementById('track-title').textContent = tr.title;
+            document.getElementById('track-artist').textContent = tr.artist;
+            document.getElementById('time-total').textContent = fmtTime(tr.duration);
+            document.getElementById('time-current').textContent = fmtTime(currentSec);
+            document.getElementById('progress-bar').style.width = `${(currentSec / tr.duration) * 100}%`;
+
+            const bg = document.getElementById('album-bg');
+            bg.className = `absolute inset-0 opacity-35 bg-gradient-to-br ${tr.grad} pointer-events-none transition-all duration-700`;
+        }
+
+        document.getElementById('btn-play').addEventListener('click', () => {
+            isPlaying = !isPlaying;
+            document.getElementById('icon-play').classList.toggle('hidden', isPlaying);
+            document.getElementById('icon-pause').classList.toggle('hidden', !isPlaying);
+        });
+
+        document.getElementById('btn-next').addEventListener('click', () => {
+            currentTrack = (currentTrack + 1) % playlist.length;
+            currentSec = 0;
+            renderTrack();
+        });
+
+        document.getElementById('btn-prev').addEventListener('click', () => {
+            currentTrack = (currentTrack - 1 + playlist.length) % playlist.length;
+            currentSec = 0;
+            renderTrack();
+        });
+
+        setInterval(() => {
+            if (!isPlaying) return;
+            const tr = playlist[currentTrack];
+            currentSec++;
+            if (currentSec >= tr.duration) {
+                currentTrack = (currentTrack + 1) % playlist.length;
+                currentSec = 0;
+            }
+            document.getElementById('time-current').textContent = fmtTime(currentSec);
+            document.getElementById('progress-bar').style.width = `${(currentSec / tr.duration) * 100}%`;
+        }, 1000);
+
+        // Кнопка включения/выключения Bluetooth на экране Блютуз
+        let btEnabled = true;
+        document.getElementById('bt-master-toggle').addEventListener('click', function () {
+            btEnabled = !btEnabled;
+            this.textContent = btEnabled ? 'Включён' : 'Выключен';
+            this.className = btEnabled
+                ? 'px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-semibold transition active:scale-95 shadow-lg'
+                : 'px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-semibold transition active:scale-95';
+            document.getElementById('bt-status-text').textContent = btEnabled
+                ? 'Подключено · A2DP Аудио'
+                : 'Bluetooth отключён';
+            document.getElementById('bt-dot').className = btEnabled
+                ? 'w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_6px_#38bdf8]'
+                : 'w-2 h-2 rounded-full bg-slate-500';
+        });
+
+        // Закладки и форма в браузере (имитация для прототипа)
+        const browserToast = document.getElementById('browser-toast');
+        document.querySelectorAll('.bookmark-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const url = btn.dataset.url;
+                document.getElementById('browser-input').value = url;
+                browserToast.textContent = `В прототипе выбран адрес: ${url}`;
+            });
+        });
+        document.getElementById('browser-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const val = document.getElementById('browser-input').value.trim();
+            if (val) browserToast.textContent = `Загрузка страницы: ${val}`;
+        });
+        document.getElementById('btn-launch-browser').addEventListener('click', () => {
+            const val = document.getElementById('browser-input').value.trim() || 'https://google.com';
+            browserToast.textContent = `В APK откроется системный браузер: ${val}`;
+        });
+
+        // Запуск анимации после загрузки окна
+        window.onload = function () {
+            renderTrack();
+            renderBackground();
+        };
+    </script>
+</body>
+</html>
